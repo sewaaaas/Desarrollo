@@ -132,7 +132,7 @@ export function AttachmentsPanel({
             <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between" key={attachment.id}>
               <div className="min-w-0">
                 <p className="break-all text-sm font-semibold text-foreground">{attachment.originalName}</p>
-                <p className="mt-1 text-xs text-foreground-muted">
+                <p className="mt-1 break-words text-xs text-foreground-muted [overflow-wrap:anywhere]">
                   {formatBytes(attachment.sizeBytes)} · {attachment.uploadedBy.name} ·{' '}
                   <time dateTime={attachment.createdAt}>{dateFormatter.format(new Date(attachment.createdAt))}</time>
                 </p>

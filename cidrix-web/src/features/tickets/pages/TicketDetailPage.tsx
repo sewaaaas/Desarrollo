@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { createAttachmentsApi } from '@/features/tickets/api/attachments.api'
 import { createCommentsApi } from '@/features/tickets/api/comments.api'
@@ -118,6 +119,14 @@ function TicketMetadata({ ticket }: { ticket: Ticket }) {
 
 export function TicketDetailPage() {
   const { id = '' } = useParams<{ id: string }>()
+  const { state } = useAuth()
+  const sessionKey = state.status === 'authenticated'
+    ? `${state.user.organizationId}:${state.user.id}:${state.user.role}`
+    : state.status
+  return <TicketDetailContent id={id} key={`${sessionKey}:${id}`} />
+}
+
+function TicketDetailContent({ id }: { id: string }) {
   const location = useLocation()
   const returnTo = safeTicketsReturnTarget((location.state as { from?: unknown } | null)?.from)
   const authenticatedClient = useAuthenticatedApi()
@@ -143,8 +152,23 @@ export function TicketDetailPage() {
   const [categories, setCategories] = useState<TicketOptionCategory[]>([])
   const [technicians, setTechnicians] = useState<TicketOptionUser[]>([])
   const [activeTab, setActiveTab] = useState<'activity' | 'files'>('activity')
+  const tabId = useId()
+  const activityTabRef = useRef<HTMLButtonElement>(null)
+  const filesTabRef = useRef<HTMLButtonElement>(null)
   const [announcement, setAnnouncement] = useState('')
   const [conflict, setConflict] = useState(false)
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    let next: typeof activeTab
+    if (event.key === 'Home') next = 'activity'
+    else if (event.key === 'End') next = 'files'
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') next = activeTab === 'activity' ? 'files' : 'activity'
+    else return
+    event.preventDefault()
+    setActiveTab(next)
+    const nextTabRef = next === 'activity' ? activityTabRef : filesTabRef
+    nextTabRef.current?.focus()
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -156,8 +180,9 @@ export function TicketDetailPage() {
     setConflict(false)
     void ticketsApi
       .get(id, controller.signal)
-      .then((response) => setTicket(response))
+      .then((response) => { if (!controller.signal.aborted) setTicket(response) })
       .catch((error: unknown) => {
+        if (controller.signal.aborted) return
         if (error instanceof ApiError && error.kind === 'aborted') return
         setMainError({
           message: resourceError(error, 'el ticket'),
@@ -180,10 +205,12 @@ export function TicketDetailPage() {
     void ticketsApi
       .getTimeline(ticket.id, timelinePage, controller.signal)
       .then((response) => {
+        if (controller.signal.aborted) return
         setTimeline((current) => timelinePage === 1 ? response.data : [...current, ...response.data])
         setTimelineMeta(response.meta)
       })
       .catch((error: unknown) => {
+        if (controller.signal.aborted) return
         if (error instanceof ApiError && error.kind === 'aborted') return
         setTimelineError(resourceError(error, 'la actividad'))
       })
@@ -202,8 +229,9 @@ export function TicketDetailPage() {
     setAttachmentsError(null)
     void attachmentsApi
       .list(ticket.id, 1, controller.signal)
-      .then((response) => setAttachments(response.data))
+      .then((response) => { if (!controller.signal.aborted) setAttachments(response.data) })
       .catch((error: unknown) => {
+        if (controller.signal.aborted) return
         if (error instanceof ApiError && error.kind === 'aborted') return
         setAttachmentsError(resourceError(error, 'los archivos'))
       })
@@ -219,13 +247,13 @@ export function TicketDetailPage() {
     const mayEdit = canEditTicket(ticket, user)
     if (mayEdit) {
       void ticketsApi.listCategories(controller.signal)
-        .then((response) => setCategories(response.data))
-        .catch(() => setCategories([]))
+        .then((response) => { if (!controller.signal.aborted) setCategories(response.data) })
+        .catch(() => { if (!controller.signal.aborted) setCategories([]) })
     }
     if (user.role === 'ADMIN' && !isTerminalTicket(ticket)) {
       void ticketsApi.listActiveUsers(controller.signal)
-        .then((response) => setTechnicians(response.data.filter((option) => option.role === 'TECHNICIAN')))
-        .catch(() => setTechnicians([]))
+        .then((response) => { if (!controller.signal.aborted) setTechnicians(response.data.filter((option) => option.role === 'TECHNICIAN')) })
+        .catch(() => { if (!controller.signal.aborted) setTechnicians([]) })
     }
     return () => controller.abort()
   }, [ticket, ticketsApi, user])
@@ -404,23 +432,33 @@ export function TicketDetailPage() {
         <Card className="min-w-0 p-4 sm:p-6">
           <div className="flex border-b border-border" role="tablist" aria-label="Contenido del ticket">
             <button
+              aria-controls={`${tabId}-panel`}
               aria-selected={activeTab === 'activity'}
               className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'activity' ? 'border-primary text-primary' : 'border-transparent text-foreground-muted'}`}
               onClick={() => setActiveTab('activity')}
+              id={`${tabId}-activity`}
+              onKeyDown={handleTabKeyDown}
+              ref={activityTabRef}
               role="tab"
+              tabIndex={activeTab === 'activity' ? 0 : -1}
               type="button"
             >Actividad</button>
             <button
+              aria-controls={`${tabId}-panel`}
               aria-selected={activeTab === 'files'}
               className={`border-b-2 px-4 py-3 text-sm font-semibold ${activeTab === 'files' ? 'border-primary text-primary' : 'border-transparent text-foreground-muted'}`}
               onClick={() => setActiveTab('files')}
+              id={`${tabId}-files`}
+              onKeyDown={handleTabKeyDown}
+              ref={filesTabRef}
               role="tab"
+              tabIndex={activeTab === 'files' ? 0 : -1}
               type="button"
             >Archivos ({attachments.length})</button>
           </div>
 
           {activeTab === 'activity' ? (
-            <div className="mt-5" role="tabpanel">
+            <div aria-labelledby={`${tabId}-activity`} className="mt-5" id={`${tabId}-panel`} role="tabpanel">
               <CommentComposer allowInternal={allowInternal} disabledReason={writable ? undefined : disabledReason} onSubmit={createComment} />
               <div className="mt-6">
                 <TicketTimeline
@@ -435,7 +473,7 @@ export function TicketDetailPage() {
               </div>
             </div>
           ) : (
-            <div className="mt-5" role="tabpanel">
+            <div aria-labelledby={`${tabId}-files`} className="mt-5" id={`${tabId}-panel`} role="tabpanel">
               <AttachmentsPanel
                 allowDelete={user.role === 'ADMIN'}
                 allowInternal={allowInternal}

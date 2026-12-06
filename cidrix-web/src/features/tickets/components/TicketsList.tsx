@@ -82,7 +82,7 @@ export function TicketsList({ tickets }: { tickets: Ticket[] }) {
                   {ticket.ticketNumber}
                 </Link>
                 <Link
-                  className="mt-1 block font-semibold text-foreground"
+                  className="mt-1 block break-words font-semibold text-foreground [overflow-wrap:anywhere]"
                   state={{ from: returnTo }}
                   to={`/tickets/${ticket.id}`}
                 >

@@ -1,5 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter, Route, Routes } from 'react-router'
+import { useState } from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Link, MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   AuthContext,
@@ -128,6 +129,7 @@ function renderPage(
     <AuthContext.Provider value={authValue}>
       <AuthenticatedApiContext.Provider value={apiClient}>
         <MemoryRouter initialEntries={[options.entry ?? `/tickets/${ticketId}`]}>
+          <Link to="/tickets/next-ticket">Siguiente ticket QA</Link>
           <Routes>
             <Route element={<TicketDetailPage />} path="/tickets/:id" />
             <Route element={<h1>Listado conservado</h1>} path="/tickets" />
@@ -144,6 +146,95 @@ afterEach(() => {
 })
 
 describe('TicketDetailPage', () => {
+  it.each(['account', 'organization'] as const)('aísla respuestas tardías al cambiar %s sin cambiar la ruta', async (change) => {
+    let resolveOld!: (value: Ticket) => void
+    let detailReads = 0
+    const request = vi.fn().mockImplementation((path: string) => {
+      if (path === `tickets/${ticketId}`) {
+        detailReads++
+        if (detailReads === 1) return new Promise<Ticket>((resolve) => { resolveOld = resolve })
+        return Promise.resolve({ ...ticket, title: 'Ticket de la sesión actual' })
+      }
+      return defaultRequest(path)
+    })
+    const client: ApiClient = { request }
+    function SessionExample() {
+      const [user, setUser] = useState(authUser('ADMIN'))
+      const value: AuthContextValue = {
+        login: vi.fn(), logout: vi.fn(), retryInitialization: vi.fn(),
+        state: { status: 'authenticated', user },
+      }
+      return <AuthContext.Provider value={value}>
+        <AuthenticatedApiContext.Provider value={client}>
+          <button onClick={() => setUser({ ...user, ...(change === 'account' ? { id: 'admin-b' } : { organizationId: 'org-b' }) })}>Cambiar sesión QA</button>
+          <MemoryRouter initialEntries={[`/tickets/${ticketId}`]}>
+            <Routes><Route path="/tickets/:id" element={<TicketDetailPage />} /></Routes>
+          </MemoryRouter>
+        </AuthenticatedApiContext.Provider>
+      </AuthContext.Provider>
+    }
+    render(<SessionExample />)
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar sesión QA' }))
+    await screen.findByRole('heading', { name: 'Ticket de la sesión actual' })
+    await act(async () => resolveOld(ticket))
+    expect(screen.getByRole('heading', { name: 'Ticket de la sesión actual' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: ticket.title })).not.toBeInTheDocument()
+    expect(detailReads).toBe(2)
+  })
+
+  it('ignora la respuesta tardía de otro ticket incluso si el transporte no aborta', async () => {
+    let resolveOld!: (value: Ticket) => void
+    renderPage('ADMIN', { request: (path, options) => {
+      if (path === `tickets/${ticketId}`) return new Promise<Ticket>((resolve) => { resolveOld = resolve })
+      if (path === 'tickets/next-ticket') return Promise.resolve({ ...ticket, id: 'next-ticket', title: 'Ticket siguiente' })
+      return defaultRequest(path, options)
+    } })
+    fireEvent.click(screen.getByRole('link', { name: 'Siguiente ticket QA' }))
+    await screen.findByRole('heading', { name: 'Ticket siguiente' })
+    await act(async () => resolveOld(ticket))
+    expect(screen.getByRole('heading', { name: 'Ticket siguiente' })).toBeVisible()
+    expect(screen.queryByRole('heading', { name: ticket.title })).not.toBeInTheDocument()
+  })
+
+  it('reinicia la página de actividad al navegar a otro ticket', async () => {
+    const { request } = renderPage('USER', { request: (path, options) => {
+      if (path === 'tickets/next-ticket') return Promise.resolve({ ...ticket, id: 'next-ticket', title: 'Ticket siguiente' })
+      if (path.includes('/history')) return Promise.resolve({
+        data: [{ type: 'HISTORY', id: path, action: 'CREATED', actor: null, changes: {}, timestamp: ticket.createdAt }],
+        meta: { limit: 20, page: path.includes('page=2') ? 2 : 1, total: 21, totalPages: 2 },
+      })
+      return defaultRequest(path, options)
+    } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Cargar más actividad' }))
+    await waitFor(() => expect(request).toHaveBeenCalledWith(expect.stringContaining(`${ticketId}/history?page=2`), expect.anything()))
+    fireEvent.click(screen.getByRole('link', { name: 'Siguiente ticket QA' }))
+    await screen.findByRole('heading', { name: 'Ticket siguiente' })
+    await waitFor(() => expect(request).toHaveBeenCalledWith('tickets/next-ticket/history?page=1&limit=20&order=desc', expect.anything()))
+    expect(request).not.toHaveBeenCalledWith('tickets/next-ticket/history?page=2&limit=20&order=desc', expect.anything())
+  })
+
+  it('navega pestañas por flechas, Home/End y enlaza panel y pestaña activa', async () => {
+    renderPage('USER')
+    const activity = await screen.findByRole('tab', { name: 'Actividad' })
+    const files = screen.getByRole('tab', { name: /Archivos/ })
+    expect(activity).toHaveAttribute('tabindex', '0')
+    expect(files).toHaveAttribute('tabindex', '-1')
+    activity.focus()
+    fireEvent.keyDown(activity, { key: 'ArrowRight' })
+    expect(files).toHaveFocus()
+    expect(files).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', files.id)
+    expect(files).toHaveAttribute('aria-controls', screen.getByRole('tabpanel').id)
+    fireEvent.keyDown(files, { key: 'Home' })
+    expect(activity).toHaveFocus()
+    fireEvent.keyDown(activity, { key: 'ArrowLeft' })
+    expect(files).toHaveFocus()
+    fireEvent.keyDown(files, { key: 'ArrowRight' })
+    expect(activity).toHaveFocus()
+    fireEvent.keyDown(activity, { key: 'End' })
+    expect(files).toHaveFocus()
+  })
+
   it('muestra loading y después el detalle, timeline humano y texto sin HTML', async () => {
     renderPage('USER')
     expect(screen.getByRole('status', { name: 'Cargando ticket' })).toBeVisible()

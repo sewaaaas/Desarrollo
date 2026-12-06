@@ -78,11 +78,11 @@ export function WorkloadPanel({ workload }: WorkloadPanelProps) {
             {workload.assignees.map((assignee) => (
               <li className="p-5" key={assignee.assigneeId}>
                 <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-semibold text-foreground">{assignee.assigneeName}</p>
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold text-foreground [overflow-wrap:anywhere]">{assignee.assigneeName}</p>
                     <div className="mt-1"><UserStatusBadge status={assignee.status} /></div>
                   </div>
-                  <div className="text-right">
+                  <div className="shrink-0 text-right">
                     <p className="text-xs text-foreground-muted">Activos</p>
                     <p className="text-xl font-bold tabular-nums text-foreground">
                       {assignee.activeTickets}

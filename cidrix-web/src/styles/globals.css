@@ -9,12 +9,10 @@
   }
 
   html {
-    min-width: 20rem;
     background: var(--cidrix-color-background);
   }
 
   body {
-    min-width: 20rem;
     min-height: 100vh;
     margin: 0;
     background: var(--cidrix-color-background);
