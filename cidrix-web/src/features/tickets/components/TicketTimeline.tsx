@@ -121,9 +121,9 @@ export function TicketTimeline({
         {items.map((item) => {
           const changes = item.type === 'HISTORY' ? describeChanges(item.changes) : []
           return (
-            <li className="relative rounded-control border border-border p-4" key={`${item.type}-${item.id}`}>
+            <li className="relative break-words rounded-control border border-border p-4 [overflow-wrap:anywhere]" key={`${item.type}-${item.id}`}>
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-foreground">
                     {item.type === 'COMMENT'
                       ? `${item.actor.name} comentó`

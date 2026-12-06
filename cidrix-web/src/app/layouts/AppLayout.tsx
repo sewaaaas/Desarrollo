@@ -31,7 +31,7 @@ function AppLayoutContent() {
           CIDRIX
         </p>
         <nav aria-label="Navegación principal" className="mt-5">
-          <ul className="flex gap-2 overflow-x-auto md:flex-col">
+          <ul className="flex flex-wrap gap-2 md:flex-col">
             {navigationItems.map((item) => (
               <li key={item.to}>
                 <NavLink

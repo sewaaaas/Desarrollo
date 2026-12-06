@@ -34,6 +34,31 @@ function openAndFill() {
 }
 
 describe('CreateTicketDialog', () => {
+  it('comparte aislamiento y trap sin perder foco tras un error', async () => {
+    const onCreate = vi.fn().mockRejectedValue(new Error('fallo controlado'))
+    renderDialog(onCreate)
+    const trigger = screen.getByRole('button', { name: 'Nuevo ticket' })
+    trigger.focus()
+    openAndFill()
+    expect(screen.getByLabelText('Título')).toHaveFocus()
+    expect(trigger).toHaveAttribute('inert')
+    const close = screen.getByRole('button', { name: 'Cerrar' })
+    const create = screen.getByRole('button', { name: 'Crear ticket' })
+    close.focus()
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true })
+    expect(create).toHaveFocus()
+    fireEvent.keyDown(create, { key: 'Tab' })
+    expect(close).toHaveFocus()
+    screen.getByLabelText('Título').focus()
+    fireEvent.submit(screen.getByRole('dialog').querySelector('form')!)
+    await screen.findByRole('alert')
+    expect(screen.getByLabelText('Título')).toHaveFocus()
+    expect(screen.getByLabelText('Título')).toHaveValue('Problema de acceso')
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })
+    expect(trigger).not.toHaveAttribute('inert')
+    expect(trigger).toHaveFocus()
+  })
+
   it('abre con labels, atrapa Escape y devuelve foco al CTA', async () => {
     renderDialog()
     const trigger = screen.getByRole('button', { name: 'Nuevo ticket' })

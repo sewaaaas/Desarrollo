@@ -15,7 +15,7 @@ import type { UserRole } from '@/features/auth/model/auth.types'
 import { Button } from '@/shared/components/Button'
 
 const selectClasses =
-  'min-h-10 rounded-control border border-border bg-surface px-3 py-2 text-sm text-foreground hover:border-foreground-muted'
+  'min-h-10 min-w-0 w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-foreground hover:border-foreground-muted'
 
 interface TicketFiltersPanelProps {
   categories: TicketOptionCategory[]

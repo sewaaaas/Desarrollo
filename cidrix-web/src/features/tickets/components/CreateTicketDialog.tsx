@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import type { UserRole } from '@/features/auth/model/auth.types'
+import { useTicketDialogFocus } from '@/features/tickets/hooks/useTicketDialogFocus'
 import {
   TICKET_PRIORITIES,
   TICKET_PRIORITY_LABELS,
@@ -17,7 +18,7 @@ import { Input } from '@/shared/components/Input'
 import { ApiError } from '@/shared/services/api/api-error'
 
 const fieldClasses =
-  'min-h-10 w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-foreground shadow-card hover:border-foreground-muted'
+  'min-h-10 min-w-0 w-full rounded-control border border-border bg-surface px-3 py-2 text-sm text-foreground shadow-card hover:border-foreground-muted'
 
 interface CreateTicketDialogProps {
   categories: TicketOptionCategory[]
@@ -65,10 +66,7 @@ export function CreateTicketDialog({
   const descriptionId = useId()
   const descriptionFieldId = useId()
 
-  useEffect(() => {
-    if (!open) return
-    titleRef.current?.focus()
-  }, [open])
+  useTicketDialogFocus(open, dialogRef, titleRef, triggerRef)
 
   function reset() {
     setTitle('')
@@ -80,34 +78,15 @@ export function CreateTicketDialog({
   }
 
   function close() {
-    if (submitting) return
+    if (submittingRef.current) return
     setOpen(false)
     reset()
-    queueMicrotask(() => triggerRef.current?.focus())
   }
 
   function handleDialogKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape') {
       event.preventDefault()
       close()
-      return
-    }
-
-    if (event.key !== 'Tab') return
-    const focusable = Array.from(
-      dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled])',
-      ) ?? [],
-    )
-    if (focusable.length === 0) return
-    const first = focusable[0]
-    const last = focusable[focusable.length - 1]
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last?.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first?.focus()
     }
   }
 
@@ -141,7 +120,6 @@ export function CreateTicketDialog({
       setOpen(false)
       reset()
       onCreated(ticket)
-      queueMicrotask(() => triggerRef.current?.focus())
     } catch (error: unknown) {
       setErrors({ form: errorMessage(error) })
     } finally {
@@ -162,6 +140,7 @@ export function CreateTicketDialog({
           onKeyDown={handleDialogKeyDown}
           ref={dialogRef}
           role="dialog"
+          tabIndex={-1}
         >
           <div className="my-auto w-full max-w-xl rounded-card border border-border bg-surface p-5 shadow-overlay sm:p-6">
             <div className="flex items-start justify-between gap-4">
@@ -169,7 +148,7 @@ export function CreateTicketDialog({
                 <h2 className="text-xl font-bold text-foreground" id={headingId}>Crear ticket</h2>
                 <p className="mt-1 text-sm text-foreground-muted" id={descriptionId}>Describe el problema para que el equipo pueda atenderlo.</p>
               </div>
-              <Button aria-label="Cerrar" onClick={close} size="sm" variant="secondary">×</Button>
+              <Button aria-label="Cerrar" disabled={submitting} onClick={close} size="sm" variant="secondary">×</Button>
             </div>
 
             <form className="mt-5 grid gap-4" onSubmit={(event) => void submit(event)}>
